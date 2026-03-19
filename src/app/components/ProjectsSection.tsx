@@ -1,12 +1,14 @@
 import { motion } from "motion/react";
-import { useState } from "react";
-import { ExternalLink, Github } from "lucide-react";
+import { useRef, useState } from "react";
+import { Github, Play } from "lucide-react";
 import { useLang } from "./LanguageContext";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { useIsMobile } from "./ResponsiveHero";
 
 const aminesApiImage = new URL("../../imports/AminesAPI.jpeg", import.meta.url).href;
 const newsCmsImage = new URL("../../imports/newspulse.png", import.meta.url).href;
+const imageResizerImage = new URL("../../imports/image-resizer.png", import.meta.url).href;
+const apichatImage = new URL("../../imports/apichat.png", import.meta.url).href;
 
 interface Tag {
   label: string;
@@ -27,13 +29,16 @@ interface Project {
   tech: string[];
   image: string;
   repoUrl: string;
-  demoUrl: string;
+  videoUrl?: string;
   reversed?: boolean;
 }
 
 function ProjectCard({ project, index }: { project: Project; index: number }) {
   const [hovered, setHovered] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const isMobile = useIsMobile();
+  const canPlayInlineDemo = Boolean(project.videoUrl);
 
   const imageCol = project.reversed && !isMobile ? "order-2" : "order-1";
   const textCol = project.reversed && !isMobile ? "order-1" : "order-2";
@@ -65,26 +70,79 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
           position: "relative",
         }}
       >
-        <ImageWithFallback
-          src={project.image}
-          alt={project.title}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            transition: "transform 0.6s ease",
-            transform: hovered ? "scale(1.04)" : "scale(1)",
-            filter: "brightness(0.75)",
-          }}
-        />
-        {/* Overlay */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(135deg, rgba(59,130,246,0.12) 0%, transparent 60%)",
-          }}
-        />
+        {isPlaying && canPlayInlineDemo ? (
+          <>
+            <video
+              ref={videoRef}
+              src={project.videoUrl}
+              autoPlay
+              controls
+              muted
+              playsInline
+              preload="metadata"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                background: "#000",
+                display: "block",
+              }}
+              onError={() => {
+                setIsPlaying(false);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (videoRef.current) {
+                  videoRef.current.pause();
+                  videoRef.current.currentTime = 0;
+                }
+                setIsPlaying(false);
+              }}
+              style={{
+                position: "absolute",
+                top: 12,
+                right: 12,
+                border: "1px solid rgba(230,234,242,0.2)",
+                background: "rgba(13,15,20,0.78)",
+                color: "#E6EAF2",
+                borderRadius: 8,
+                padding: "6px 10px",
+                fontFamily: "'Inter', sans-serif",
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              Close
+            </button>
+          </>
+        ) : (
+          <>
+            <ImageWithFallback
+              src={project.image}
+              alt={project.title}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                transition: "transform 0.6s ease",
+                transform: hovered ? "scale(1.04)" : "scale(1)",
+                filter: "brightness(0.75)",
+              }}
+            />
+            {/* Overlay */}
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "linear-gradient(135deg, rgba(59,130,246,0.12) 0%, transparent 60%)",
+              }}
+            />
+          </>
+        )}
       </div>
 
       {/* Text */}
@@ -236,10 +294,19 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
             <Github size={15} />
             Repo
           </a>
-          <a
-            href={project.demoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => {
+              if (!canPlayInlineDemo) return;
+              setIsPlaying(true);
+
+              requestAnimationFrame(() => {
+                if (!videoRef.current) return;
+                videoRef.current.currentTime = 0;
+                void videoRef.current.play();
+              });
+            }}
+            disabled={!canPlayInlineDemo}
             style={{
               display: "flex",
               alignItems: "center",
@@ -247,16 +314,25 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
               fontFamily: "'Inter', sans-serif",
               fontSize: 14,
               fontWeight: 600,
-              color: "#8B5CF6",
+              color: canPlayInlineDemo ? "#8B5CF6" : "#6B7280",
               textDecoration: "none",
               transition: "color 0.2s",
+              background: "transparent",
+              border: "none",
+              padding: 0,
+              cursor: canPlayInlineDemo ? "pointer" : "not-allowed",
             }}
-            onMouseEnter={(e) => ((e.currentTarget as HTMLAnchorElement).style.color = "#A78BFA")}
-            onMouseLeave={(e) => ((e.currentTarget as HTMLAnchorElement).style.color = "#8B5CF6")}
+            onMouseEnter={(e) => {
+              if (!canPlayInlineDemo) return;
+              (e.currentTarget as HTMLButtonElement).style.color = "#A78BFA";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.color = canPlayInlineDemo ? "#8B5CF6" : "#6B7280";
+            }}
           >
-            <ExternalLink size={15} />
+            <Play size={15} />
             Demo
-          </a>
+          </button>
         </div>
       </div>
     </motion.div>
@@ -286,7 +362,6 @@ export function ProjectsSection() {
       tech: [".NET 8", "ASP.NET Core", "C#", "Entity Framework Core", "Oracle ADB", "RabbitMQ", "Python", "Docker", "OCI Object Storage", "Swagger", "Clean Architecture", "DDD", "REST"],
       image: aminesApiImage,
       repoUrl: "https://github.com/IngridBianchi/AminesApi",
-      demoUrl: "https://github.com/IngridBianchi/AminesApi",
     },
     {
       title: "NewsPulse",
@@ -307,7 +382,78 @@ export function ProjectsSection() {
       tech: ["React", "Vite", "TailwindCSS", "Node.js", "Express", "MongoDB", "Railway", "CI/CD"],
       image: newsCmsImage,
       repoUrl: "https://github.com/IngridBianchi/NewsPulse",
-      demoUrl: "https://newspulse.up.railway.app/",
+      videoUrl: "/videos/newspulse-demo-1.mp4",
+      reversed: true,
+    },
+    {
+      title: "ApiChat",
+      tags: [
+        { label: "Backend", color: "#3B82F6" },
+        { label: "Chat", color: "#22C55E" },
+      ],
+      problem: t(
+        "Necesidad de comunicación en tiempo real con seguridad y escalabilidad",
+        "Need for real-time communication with security and scalability"
+      ),
+      solution: t(
+        "ApiChat es un backend de chat en vivo desarrollado para demostrar cómo un sistema puede ser seguro, escalable y listo para producción desde el día uno. Incluye autenticación robusta con access/refresh tokens, mensajería instantánea con Socket.IO, arquitectura modular en capas, seguridad aplicada con rate limiting y validaciones fuertes, observabilidad con métricas Prometheus y logging estructurado, además de pruebas automatizadas unitarias e integración.",
+        "ApiChat is a live chat backend built to showcase how a system can be secure, scalable, and production-ready from day one. It features robust authentication with access/refresh tokens, instant messaging with Socket.IO, modular layered architecture, applied security with rate limiting and strong validations, observability with Prometheus metrics and structured logging, plus automated unit and integration tests."
+      ),
+      metrics: [
+        { value: "100%", label: t("Mensajes en tiempo real", "Real-time messaging") },
+        { value: "Robusta", label: t("Autenticación segura", "Secure authentication") },
+        { value: "Escalable", label: t("Despliegue horizontal con Redis", "Horizontal scaling with Redis") },
+      ],
+      tech: [
+        "Node.js",
+        "Express",
+        "Socket.IO",
+        "Redis Adapter",
+        "Zod",
+        "JWT (Access/Refresh Tokens)",
+        "Prometheus",
+        "Pino Logging",
+        "Docker",
+        "Clean Architecture",
+        "SOLID"
+      ],
+      image: apichatImage, 
+      repoUrl: "https://github.com/IngridBianchi/ApiChat",
+      videoUrl: "/videos/apichat-demo.mp4", 
+      reversed: false,
+    },
+    {
+      title: "Image Resizer Pipeline",
+      tags: [
+        { label: "DevOps", color: "#3B82F6" },
+        { label: "Cloud", color: "#22C55E" },
+      ],
+      problem: t(
+        "Necesidad de procesar imágenes de manera escalable y confiable en la nube",
+        "Need to process images in a scalable and reliable way in the cloud"
+      ),
+      solution: t(
+        "Servicio completo de redimensionamiento de imágenes en AWS que integra buckets S3 de entrada/salida, funciones Lambda en Node.js 20 con Sharp, infraestructura reproducible con Terraform y despliegue automatizado mediante GitHub Actions.",
+        "Complete image resizing service in AWS integrating input/output S3 buckets, Node.js 20 Lambda functions with Sharp, reproducible infrastructure with Terraform, and automated deployment via GitHub Actions."
+      ),
+      metrics: [
+        { value: "100%", label: t("Despliegue automatizado", "Automated deployment") },
+        { value: "Node.js 20", label: t("Runtime actualizado", "Updated runtime") },
+        { value: "Lock seguro", label: t("Terraform con DynamoDB", "Terraform with DynamoDB") },
+      ],
+      tech: [
+        "AWS Lambda",
+        "S3",
+        "API Gateway",
+        "Node.js 20",
+        "Sharp",
+        "Terraform",
+        "GitHub Actions",
+        "DynamoDB"
+      ],
+      image: imageResizerImage,
+      repoUrl: "https://github.com/IngridBianchi/Image-Resizer-Pipeline",
+      videoUrl: "/videos/image-resizer-demo.mp4",
       reversed: true,
     },
   ];
